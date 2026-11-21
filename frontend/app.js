@@ -104,6 +104,7 @@ function resetRunUi() {
 }
 
 function configureModes(config = {}) {
+  toggleHidden($("#pdf-mechanical"), config.environment !== "local");
   state.config = config;
   state.features = publicFeatureAvailability(config);
   const libraryTab=$('[data-panel="library"]'),libraryPanel=$('[data-panel-content="library"]');
@@ -148,7 +149,7 @@ function renderDocumentIngestion(record) {
   text($("#document-provenance"),`${presented.format} · ${presented.summary}`); $("#document-provenance").title=[presented.summary,...presented.warnings].join(" · ");
   const controls=$("#pdf-page-controls"),select=$("#pdf-page-select"); toggleHidden(controls,presented.format!=="PDF"); select.replaceChildren();
   presented.pages.forEach((page)=>{const option=document.createElement("option");option.value=String(page.page);option.textContent=`Página ${page.page} · ${page.content_kind??"contenido sin clasificar"}${page.previewOnly?" · solo vista previa":" · vector disponible"}`;option.dataset.previewPath=page.previewUrl??"";select.append(option);});
-  const showPagePreview=()=>{const path=select.selectedOptions[0]?.dataset.previewPath??presented.previewUrl;if(path)$("#original-preview").src=api.resourceUrl(path);}; select.onchange=showPagePreview;
+  const showPagePreview=()=>{$("#pdf-reading").replaceChildren();const path=select.selectedOptions[0]?.dataset.previewPath??presented.previewUrl;if(path)$("#original-preview").src=api.resourceUrl(path);}; select.onchange=showPagePreview;
   if(presented.format==="PDF"&&presented.pages.length)showPagePreview();
   return presented;
 }
@@ -1043,6 +1044,43 @@ async function runUpload(event) {
   } catch (error) { if(uploadToken&&!uploadFence.isCurrent(uploadToken,file))return; setMessage(error.message, true); text($("#upload-status"), "Error"); }
 }
 
+async function readMechanicalSheet() {
+  const documentId = state.documentId;
+  const page = $("#pdf-page-select").value;
+  if (!documentId || !page) return;
+  const button = $("#pdf-mechanical");
+  const panel = $("#pdf-reading");
+  const current = () => state.documentId === documentId && $("#pdf-page-select").value === page;
+  button.disabled = true;
+  panel.textContent = "Codex está leyendo la página " + page + "…";
+  try {
+    const {reading} = await api.readMechanicalSheet(documentId, page);
+    if (!current()) return;
+    const heading = document.createElement("h3");
+    heading.textContent = "Página " + page + " · " + reading.tipo;
+    const summary = document.createElement("p");
+    summary.textContent = reading.resumen;
+    panel.replaceChildren(heading, summary);
+    for (const [title, values] of [["Elementos visibles", reading.elementos],
+      ["Datos legibles", reading.datos_legibles], ["Limitaciones", reading.limitaciones]]) {
+      if (!values.length) continue;
+      const label = document.createElement("h4");
+      label.textContent = title;
+      const list = document.createElement("ul");
+      for (const value of values) {
+        const item = document.createElement("li");
+        item.textContent = value;
+        list.append(item);
+      }
+      panel.append(label, list);
+    }
+  } catch (error) {
+    if (current()) panel.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function normalizePdfPage(event) {
   event.preventDefault(); if(!state.documentId)return;
   const page=Number($("#pdf-page-select").value),rawScale=$("#pdf-mm-per-point").value.trim(),reason=$("#pdf-scale-reason").value.trim();
@@ -1420,6 +1458,7 @@ async function boot() {
   const estimateTotal=$(".estimate-total"),uncertainty=$("#estimate-uncertainty"),missing=$("#estimate-missing-data"); estimateTotal.after(uncertainty,missing);
   const historyList=document.createElement("div");historyList.id="history-list";historyList.className="detail-stack";historyList.append(emptyParagraph("Cargando registros históricos…"));$("#history-import-form").after(historyList);
   $("#upload-form").addEventListener("submit", runUpload); $("#review-form").addEventListener("submit", submitReview);
+  $("#pdf-mechanical").addEventListener("click", readMechanicalSheet);
   $("#pdf-page-controls").addEventListener("submit",normalizePdfPage); $("#history-import-form").addEventListener("submit",importHistory); $("#history-provenance").addEventListener("change",refreshHistoryRecords); [$("#history-retrieval-method"),$("#history-include-synthetic")].forEach((control)=>control.addEventListener("change",async()=>{const target=state.generalDerived?.historicalTarget;if(!target?.currency||!(target.required_cost_scope?.length||target.required_hours_scope?.length))return;try{await loadHistoricalComparables();}catch(error){text($("#history-retrieval-note"),error.message);$("#comparables-list").replaceChildren(emptyParagraph("No se cambió automáticamente a otro método."));}}));
   $("#upload-form").elements.input_kind.addEventListener("change",()=>{$("#upload-form").dataset.userConfigured="true";updateTableRunControls();}); $("#upload-form").elements.mode.addEventListener("change",()=>{$("#upload-form").dataset.userConfigured="true";updateTableRunControls();}); updateTableRunControls();
   $("#drawing-file").addEventListener("change", (event) => text($("#file-name"), event.target.files[0]?.name ?? "Ningún archivo seleccionado"));

@@ -189,7 +189,7 @@ if __name__ == "__main__":
     p.add_argument("phase", choices=["B", "idol"])
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--env-file", type=Path)
-    p.add_argument("--model", default="gpt-6.1-sol")
+    p.add_argument("--model", default="gpt-6.2-sol")
     p.add_argument("--model-paths", type=Path)
     p.add_argument("--variants", default="A,C,D")
     a = p.parse_args()

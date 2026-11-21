@@ -31,7 +31,7 @@ class _Client:
         if path == "/api/v1/config":
             return _Response(200, {"data": {"capabilities": {"general_furniture": {
                 "autonomous_review": {
-                    "reviewer_model": "gpt-6-astra",
+                    "reviewer_model": "gpt-6.2-astra",
                     "limits": {"job_timeout_s": self.timeout},
                 },
             }}}})
@@ -40,7 +40,7 @@ class _Client:
         if path == "/api/v1/runs/run-1/general":
             return _Response(200, {"data": {
                 "draft": {"components": []},
-                "review": {"machine_field_reviews": [], "machine_provenance": {"model": "gpt-6-astra"}},
+                "review": {"machine_field_reviews": [], "machine_provenance": {"model": "gpt-6.2-astra"}},
                 "proposal_revision": 1,
                 "review_revision": 1,
             }})
@@ -77,7 +77,7 @@ def test_capture_uses_only_public_dxf_and_freezes_terminal_prediction(tmp_path: 
     frozen = load_frozen_prediction_bundle(output)
     assert client.uploads == 1
     assert frozen["runtime_config"]["config_evidence"]["job_timeout_s"] == 600
-    assert frozen["runtime_config"]["config_evidence"]["reviewer_model"] == "gpt-6-astra"
+    assert frozen["runtime_config"]["config_evidence"]["reviewer_model"] == "gpt-6.2-astra"
     assert frozen["cases"][0]["prediction"]["job_state"] == "succeeded"
     assert frozen["cases"][0]["split"] == "holdout"
     assert frozen["cases"][0]["prediction"]["derived"]["bom_rows"] == []

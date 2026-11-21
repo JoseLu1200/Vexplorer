@@ -23,7 +23,7 @@ if __name__ == "__main__":
     provider = OpenAIResponsesProvider(
         replace(
             ProviderSettings.from_env(),
-            model="gpt-6.1-sol",
+            model="gpt-6.2-sol",
             max_output_tokens=8192,
             vision_enabled=True,
         ),

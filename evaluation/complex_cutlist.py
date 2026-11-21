@@ -400,7 +400,12 @@ def _canonical_json(value: object) -> bytes:
     ).encode("utf-8")
 
 
-def _validate_bundle_inputs(cases: list[dict[str, Any]], runtime_config: dict[str, Any]) -> None:
+def _validate_bundle_inputs(
+    cases: list[dict[str, Any]],
+    runtime_config: dict[str, Any],
+    *,
+    allow_legacy_reviewer: bool = False,
+) -> None:
     case_ids = [str(item.get("case_id") or "") for item in cases]
     if not case_ids or any(not value for value in case_ids) or len(case_ids) != len(set(case_ids)):
         raise ValueError("prediction bundle requires unique non-empty case ids")
@@ -426,8 +431,17 @@ def _validate_bundle_inputs(cases: list[dict[str, Any]], runtime_config: dict[st
     ):
         raise ValueError("holdout cohort requires at least one sealed holdout case")
     evidence = runtime_config.get("config_evidence") or {}
-    if evidence.get("job_timeout_s") != 600 or evidence.get("reviewer_model") != "gpt-6-astra":
-        raise ValueError("evaluation requires config_evidence for job_timeout_s=600 and reviewer_model=gpt-6-astra")
+    accepted_reviewers = ("gpt-6.2-astra",)
+    if allow_legacy_reviewer:
+        accepted_reviewers += ("gpt-6-astra",)
+    if (
+        evidence.get("job_timeout_s") != 600
+        or evidence.get("reviewer_model") not in accepted_reviewers
+    ):
+        raise ValueError(
+            "evaluation requires config_evidence for job_timeout_s=600 "
+            "and reviewer_model=gpt-6.2-astra"
+        )
 
 
 def freeze_prediction_bundle(
@@ -458,7 +472,9 @@ def load_frozen_prediction_bundle(path: Path) -> dict[str, Any]:
         raise ValueError("prediction_bundle_sha256_mismatch")
     if payload.get("protocol_version") != "complex-cutlist-blind-v1":
         raise ValueError("prediction_bundle_protocol_mismatch")
-    _validate_bundle_inputs(payload["cases"], payload["runtime_config"])
+    _validate_bundle_inputs(
+        payload["cases"], payload["runtime_config"], allow_legacy_reviewer=True
+    )
     return payload
 
 

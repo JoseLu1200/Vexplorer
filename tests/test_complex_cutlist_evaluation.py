@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
 from evaluation.complex_cutlist import (
@@ -248,7 +251,7 @@ def test_prediction_bundle_is_hashed_before_scoring_and_tampering_is_rejected(tm
             "split": "holdout",
             "prediction": {"job_state": "failed", "derived": {"bom_rows": []}},
         }],
-        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600, "proposer_model": "gpt-6.1-sol", "reviewer_model": "gpt-6-astra"},
+        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6.2-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600, "proposer_model": "gpt-6.2-sol", "reviewer_model": "gpt-6.2-astra"},
     )
 
     assert bundle["bundle_sha256"] == load_frozen_prediction_bundle(path)["bundle_sha256"]
@@ -268,7 +271,7 @@ def test_scoring_requires_exact_case_set_and_preserves_failure(tmp_path) -> None
             "split": "holdout",
             "prediction": {"job_state": "failed", "failure_code": "timeout", "derived": {"bom_rows": []}},
         }],
-        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600},
+        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6.2-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600},
     )
     references.write_text(
         __import__("json").dumps([{
@@ -323,7 +326,7 @@ def test_reference_source_hash_and_split_must_match_frozen_case(tmp_path) -> Non
             "case_id": "blind-001", "split": "holdout", "public_dxf_sha256": "b" * 64,
             "prediction": {"job_state": "failed", "derived": {"bom_rows": []}},
         }],
-        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600},
+        runtime_config={"config_evidence": {"job_timeout_s": 600, "reviewer_model": "gpt-6.2-astra"}, "evaluation_phase": "holdout", "job_timeout_s": 600},
     )
     references.write_text(__import__("json").dumps([{
         "id": "blind-001", "split": "holdout", "public_dxf_sha256": "c" * 64,
@@ -390,10 +393,60 @@ def test_summary_includes_completed_cases_that_fail_quality() -> None:
     assert summary["incomplete_case_ids"] == []
 
 
-@pytest.mark.parametrize("evidence", [{}, {"job_timeout_s": 300, "reviewer_model": "gpt-6-astra"}, {"job_timeout_s": 600, "reviewer_model": "other"}])
+@pytest.mark.parametrize("evidence", [{}, {"job_timeout_s": 300, "reviewer_model": "gpt-6.2-astra"}, {"job_timeout_s": 600, "reviewer_model": "other"}, {"job_timeout_s": 600, "reviewer_model": []}])
 def test_freeze_requires_verified_runtime_configuration(tmp_path, evidence) -> None:
     with pytest.raises(ValueError, match="config_evidence"):
         freeze_prediction_bundle(tmp_path / "invalid.json", cases=[{
             "case_id": "blind-001", "split": "holdout", "public_dxf_sha256": "a" * 64,
             "prediction": {"job_state": "failed"},
         }], runtime_config={"evaluation_phase": "holdout", "config_evidence": evidence})
+
+
+def test_load_preserves_hashed_legacy_astra_capture(tmp_path) -> None:
+    path = tmp_path / "legacy-predictions.json"
+    payload = {
+        "protocol_version": "complex-cutlist-blind-v1",
+        "frozen_at": "2026-11-14T00:00:00+00:00",
+        "runtime_config": {
+            "evaluation_phase": "holdout",
+            "config_evidence": {
+                "job_timeout_s": 600,
+                "reviewer_model": "gpt-6-astra",
+            },
+        },
+        "cases": [{
+            "case_id": "blind-001",
+            "split": "holdout",
+            "public_dxf_sha256": "a" * 64,
+            "prediction": {"job_state": "failed"},
+        }],
+    }
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    payload["bundle_sha256"] = hashlib.sha256(canonical).hexdigest()
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    loaded = load_frozen_prediction_bundle(path)
+
+    assert loaded["runtime_config"]["config_evidence"]["reviewer_model"] == "gpt-6-astra"
+
+
+def test_freeze_requires_current_astra_for_new_capture(tmp_path) -> None:
+    with pytest.raises(ValueError, match="reviewer_model=gpt-6.2-astra"):
+        freeze_prediction_bundle(
+            tmp_path / "legacy-model.json",
+            cases=[{
+                "case_id": "blind-001",
+                "split": "holdout",
+                "public_dxf_sha256": "a" * 64,
+                "prediction": {"job_state": "failed"},
+            }],
+            runtime_config={
+                "evaluation_phase": "holdout",
+                "config_evidence": {
+                    "job_timeout_s": 600,
+                    "reviewer_model": "gpt-6-astra",
+                },
+            },
+        )

@@ -29,6 +29,19 @@ function showRefinement(state, proposal) {
   $('refine').reset(); $('refine-status').textContent='';
 }
 async function display(state){
+  const exterior = $('exterior-model');
+  exterior.hidden = true;
+  const source = state.source_sha256;
+  if (/^[a-f0-9]{64}$/.test(source)) {
+    const preview = new URL(`./.local-previews/${source}/preview.png`, location.href);
+    const image = $('exterior-preview');
+    image.onload = () => {
+      if (currentState?.source_sha256 !== source) return;
+      $('exterior-link').href = new URL('./', preview).href;
+      exterior.hidden = false;
+    };
+    image.src = preview.href;
+  }
   currentState=state; clearProposal($,viewer); viewer=null;
   showRefinement(state,state.outcome?.proposal ?? state.baseline);
   $('source').src=endpoint('/source.png');$('source').hidden=false;

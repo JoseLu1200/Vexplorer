@@ -56,7 +56,7 @@ def test_sse_parser_unwraps_real_canonical_event_envelope_once() -> None:
             "timestamp": "2026-11-14T05:00:10.830808+00:00",
             "proposal_revision": 1,
             "reviewer_kind": "machine",
-            "reviewer_model": "gpt-6-astra",
+            "reviewer_model": "gpt-6.2-astra",
             "visual_artifacts": [
                 {
                     "reference": f"{source_hash}:view:view-front:overview",
@@ -75,7 +75,7 @@ def test_sse_parser_unwraps_real_canonical_event_envelope_once() -> None:
         + "\n\n"
     )
 
-    assert events[0]["data"]["reviewer_model"] == "gpt-6-astra"
+    assert events[0]["data"]["reviewer_model"] == "gpt-6.2-astra"
     assert "schema_version" not in events[0]["data"]
     assert _extract_image_hashes(events) == (image_hash,)
 

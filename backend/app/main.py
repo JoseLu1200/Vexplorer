@@ -8,11 +8,11 @@ import re
 import shutil
 import time
 from base64 import urlsafe_b64decode, urlsafe_b64encode
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Literal
 from uuid import uuid4
 
@@ -24,7 +24,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend.app.agente.config import EmbeddingSettings, ProviderSettings
-from backend.app.agente.provider import OpenAIResponsesProvider
+from backend.app.agente.provider import OpenAIResponsesProvider, ProviderError
+from backend.app.agente.codex_workflow import CodexWorkflowProvider, model_workflow
+from backend.app.ingesta.mechanical_review import read_sheet
 from backend.app.agente.prompts import SYSTEM_PROMPT, VISION_SYSTEM_PROMPT
 from backend.app.agente.replay import (
     DEFAULT_RECORDING_MAX_BYTES,
@@ -342,7 +344,17 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
         raise ValueError("production_cost_catalog_required")
     table_cost_catalog_value = get_table_cost_catalog()
     settings = ProviderSettings.from_env()
-    live_available = agent_provider is not None or settings.available
+    transport = os.getenv("VEXPLORER_LLM_PROVIDER", "openai")
+    if transport not in {"openai", "codex-subscription"}:
+        raise ValueError("unknown_llm_provider")
+    use_codex = transport == "codex-subscription"
+    if use_codex and environment != "local":
+        raise ValueError("codex_subscription_requires_local_environment")
+    if use_codex:
+        settings = replace(settings, api_key=None, model=settings.model or "gpt-6.2-sol")
+    provider_available = bool(shutil.which("codex")) if use_codex else settings.available
+    provider_class = CodexWorkflowProvider if use_codex else OpenAIResponsesProvider
+    live_available = agent_provider is not None or provider_available
     embedding_settings = EmbeddingSettings.from_env()
     semantic_provider = embedding_provider
     if semantic_provider is None and embedding_settings.available:
@@ -367,8 +379,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
     general_furniture_db = root / "general_furniture.sqlite3"
     general_furniture_repository = GeneralFurnitureRepository(general_furniture_db)
     general_agent_provider = agent_provider
-    if general_agent_provider is None and settings.available:
-        general_agent_provider = OpenAIResponsesProvider(settings, instructions=GENERAL_FURNITURE_SYSTEM_PROMPT)
+    if general_agent_provider is None and provider_available:
+        general_agent_provider = provider_class(settings, instructions=GENERAL_FURNITURE_SYSTEM_PROMPT)
     review_model = os.getenv("VEXPLORER_GENERAL_REVIEW_MODEL") or settings.model
     review_settings = ProviderSettings(
         api_key=settings.api_key, model=review_model, base_url=settings.base_url,
@@ -377,10 +389,10 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
     general_review_provider = general_reviewer_provider
     if general_review_provider is None and agent_provider is not None:
         general_review_provider = agent_provider
-    if general_review_provider is None and review_settings.available:
-        general_review_provider = OpenAIResponsesProvider(review_settings, instructions=GENERAL_AUTO_REVIEW_PROMPT)
+    if general_review_provider is None and (provider_available if use_codex else review_settings.available):
+        general_review_provider = provider_class(review_settings, instructions=GENERAL_AUTO_REVIEW_PROMPT)
     assembly_model = os.getenv("VEXPLORER_GENERAL_ASSEMBLY_MODEL") or settings.model
-    if general_assembly_provider is None and settings.available:
+    if general_assembly_provider is None and provider_available:
         assembly_settings = ProviderSettings(
             api_key=settings.api_key,
             model=assembly_model,
@@ -388,7 +400,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             max_output_tokens=general_review_max_output_tokens,
             vision_enabled=False,
         )
-        general_assembly_provider = OpenAIResponsesProvider(
+        general_assembly_provider = provider_class(
             assembly_settings,
             instructions=(
                 "Reconstruye montaje ortogonal solo con referencias geométricas provistas. "
@@ -524,6 +536,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             visual_pages=general_visual_pages(run.document_id, extraction),
         )
 
+    @model_workflow()
     def execute_general_live(context: GeneralFurnitureContext, cancelled=None):
         if general_agent_provider is None:
             raise RuntimeError("general_live_unavailable")
@@ -534,6 +547,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             cancelled=cancelled,
         )
 
+    @model_workflow()
     def execute_general_autonomous(
         context: GeneralFurnitureContext, proposal_outcome, *, timeout_s: float,
         proposal_revision: int = 1, previous_review=None, checkpoint_sink=None,
@@ -562,6 +576,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             cancelled=cancelled,
         )
 
+    @model_workflow()
     def execute_general_assembly(
         run_id: str,
         proposal_revision: int,
@@ -1034,7 +1049,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             "semantic_explorer": explorer_capability(app),
             "evaluation": {"available": False, "reason": "offline_private_reference"},
         }
-        return _ok({"environment": environment, "root_path": root_path, "authenticated": auth_enabled, "library_requires_real_reviewed": public_production, "run_submission": {"jobs": True, "legacy_sync": environment == "local", "poll_interval_ms": 500, "cancel": True, "queue_positions": True, "max_workers": job_max_workers}, "events": {"kind": "completed_history", "streaming": False}, "provider": "openai_responses", "model": settings.model, "live_available": effective_live_available, "unavailable_reason": unavailable_reason, "recorded_replay_available": replay_available, "recorded_replay_availability_endpoint": f"{root_path}/api/v1/replay-availability", "recordings": {"max_count": recording_max_count, "max_bytes": recording_max_bytes, "reservation_bytes": MAX_RECORDED_TRANSCRIPT_BYTES, "capacity_available": recording_capacity, "unavailable_reason": None if recording_capacity else "recording_storage_exhausted:maintenance_or_increase_quota_required"}, "modes": ["geometry_only"] + (["live"] if effective_live_available else []) + (["recorded_replay"] if replay_available else []), "modality": "structured_vector_evidence_with_opt_in_vision" if settings.vision_enabled else "structured_vector_evidence_without_vision", "vision": {"enabled": settings.vision_enabled, "default": False, "source": "ledger_rendered_png", "authority": "context_only_not_measurement_source", "limits": {"max_views": 3, "max_dimension_px": 1024, "max_png_bytes_per_view": 2_000_000}}, "limits": {"max_model_calls": 15, "max_tool_calls": 30, "timeout_s": 120, "max_output_tokens": settings.max_output_tokens}, "tools": [{"name": item["name"], "description": item["description"]} for item in all_tools], "semantic": semantic_capability, "capabilities": capabilities})
+        return _ok({"environment": environment, "root_path": root_path, "authenticated": auth_enabled, "library_requires_real_reviewed": public_production, "run_submission": {"jobs": True, "legacy_sync": environment == "local", "poll_interval_ms": 500, "cancel": True, "queue_positions": True, "max_workers": job_max_workers}, "events": {"kind": "completed_history", "streaming": False}, "provider": "codex-subscription" if use_codex else "openai_responses", "model": settings.model, "live_available": effective_live_available, "unavailable_reason": unavailable_reason, "recorded_replay_available": replay_available, "recorded_replay_availability_endpoint": f"{root_path}/api/v1/replay-availability", "recordings": {"max_count": recording_max_count, "max_bytes": recording_max_bytes, "reservation_bytes": MAX_RECORDED_TRANSCRIPT_BYTES, "capacity_available": recording_capacity, "unavailable_reason": None if recording_capacity else "recording_storage_exhausted:maintenance_or_increase_quota_required"}, "modes": ["geometry_only"] + (["live"] if effective_live_available else []) + (["recorded_replay"] if replay_available else []), "modality": "structured_vector_evidence_with_opt_in_vision" if settings.vision_enabled else "structured_vector_evidence_without_vision", "vision": {"enabled": settings.vision_enabled, "default": False, "source": "ledger_rendered_png", "authority": "context_only_not_measurement_source", "limits": {"max_views": 3, "max_dimension_px": 1024, "max_png_bytes_per_view": 2_000_000}}, "limits": {"max_model_calls": 15, "max_tool_calls": 30, "timeout_s": 120, "max_output_tokens": settings.max_output_tokens}, "tools": [{"name": item["name"], "description": item["description"]} for item in all_tools], "semantic": semantic_capability, "capabilities": capabilities})
 
     @app.get("/api/v1/table-cost-catalog")
     def table_cost_catalog():
@@ -1046,10 +1061,9 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
     _incluir_routers_precedentes(app, root=root, repository=repository, historical_store=historical_store, semantic_provider=semantic_provider, settings=settings)
     from backend.app.reconstruction3d.router import create_reconstruction_router
     from backend.app.reconstruction3d.service import SYSTEM_PROMPT as RECONSTRUCTION_PROMPT
-    from dataclasses import replace
     reconstruction_provider = agent_provider
-    if reconstruction_provider is None and settings.available:
-        reconstruction_provider = OpenAIResponsesProvider(
+    if reconstruction_provider is None and provider_available:
+        reconstruction_provider = provider_class(
             replace(settings, max_output_tokens=8192, vision_enabled=True), instructions=RECONSTRUCTION_PROMPT,
         )
 
@@ -1425,6 +1439,28 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
             return _error(404, "document_artifact_not_found", "La previsualización no está disponible.")
         return FileResponse(path, media_type="image/png", headers={"X-Content-Type-Options": "nosniff"})
 
+    sheet_slots = BoundedSemaphore(2)
+
+    @app.post("/api/v1/documents/{document_id}/pages/{page_number}/mechanical-reading")
+    def mechanical_reading(document_id: str, page_number: int):
+        if environment != "local":
+            return _error(403, "local_codex_required", "La lectura utiliza la sesión local de Codex.")
+        preview = get_pdf_page_preview(document_id, page_number)
+        if not isinstance(preview, FileResponse):
+            return preview
+        if not sheet_slots.acquire(blocking=False):
+            return _error(429, "codex_busy", "Ya se están leyendo dos páginas.", True)
+        try:
+            model = os.getenv("OPENAI_MODEL") or "gpt-6.2-sol"
+            reading = read_sheet(Path(preview.path), page_number, model)
+            return _ok({"document_id": document_id, "page_number": page_number, "model": model,
+                        "provider": "codex-subscription", "reading": reading.model_dump()})
+        except (ProviderError, ValueError, OSError) as exc:
+            code = str(exc) if isinstance(exc, ProviderError) else "codex_reading_failed"
+            return _error(503, code, "No se pudo leer la página con la sesión local de Codex.", True)
+        finally:
+            sheet_slots.release()
+
     @app.get("/api/v1/documents/{document_id}/pages/{page_number}/normalized.dxf")
     def get_pdf_page_dxf(document_id: str, page_number: int):
         manifest = load_document_manifest(document_id)
@@ -1680,6 +1716,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
         recording = repository.find_agent_recording(fingerprint)
         return _ok({"available": recording is not None, "document_id": request.document_id, "input_kind": request.input_kind})
 
+    @model_workflow()
     def _execute_run(
         request: RunRequest, *, actor: str | None = None, job_id: str | None = None,
     ):
@@ -1727,7 +1764,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, e
                     )
                     recording_model = settings.model or f"injected:{type(agent_provider).__name__}"
                     provider = RecordingProvider(
-                        agent_provider or OpenAIResponsesProvider(settings),
+                        agent_provider or provider_class(settings),
                         provider_model=recording_model,
                     )
                 else:

@@ -97,6 +97,7 @@ export function createApiClient({ fetchImpl = globalThis.fetch, idFactory = defa
     getDocumentDrawing: (documentId, inputKind) => json(`/api/v1/documents/${encodeURIComponent(documentId)}/drawing${inputKind ? `?input_kind=${encodeURIComponent(inputKind)}` : ""}`),
     documentPreviewUrl: (documentId) => resourceUrl(`/api/v1/documents/${encodeURIComponent(documentId)}/preview.svg`),
     normalizePdfPage: (documentId, pageNumber, body) => post(`/api/v1/documents/${encodeURIComponent(documentId)}/pdf-pages/${encodeURIComponent(pageNumber)}/normalize`, body),
+    readMechanicalSheet: (documentId, page) => post(`/api/v1/documents/${encodeURIComponent(documentId)}/pages/${encodeURIComponent(page)}/mechanical-reading`, {}),
     getRun: (runId) => json(`/api/v1/runs/${encodeURIComponent(runId)}`),
     getDrawing: (runId) => json(`/api/v1/runs/${encodeURIComponent(runId)}/drawing`),
     getLedger: (runId) => json(`/api/v1/runs/${encodeURIComponent(runId)}/ledger`),

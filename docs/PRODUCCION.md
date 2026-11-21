@@ -12,7 +12,7 @@ La raíz es `/home/kripta/apps/vexplorer`: `releases/` guarda código inmutable,
 
 - Producción pública: `VEXPLORER_AUTH_ENABLED=false`, `VEXPLORER_ROOT_PATH=/vexplorer`.
 - Origen autorizado: `https://gex-dashboard.hopto.org`; mutaciones con otro `Origin` devuelven 403.
-- Proponente `gpt-6.1-sol` y crítico visual separado `gpt-6-astra`.
+- Proponente `gpt-6.2-sol` y crítico visual separado `gpt-6.2-astra`.
 - Crítico: hasta cinco llamadas, dos correcciones de argumentos y dos reparaciones semánticas. Plazo global CAD: 600 segundos.
 - DWG: LibreDWG 0.14 en `/home/kripta/apps/vexplorer/tools/libredwg-0.14/bin/dwg2dxf`.
 

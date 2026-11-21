@@ -21,8 +21,8 @@ def test_cli_defaults_both_benchmark_phases_to_sol() -> None:
         ["--input", "public", "--output", "run", "--dataset-id", "cohort-v2"]
     )
 
-    assert args.proposer_model == "gpt-6.1-sol"
-    assert args.reviewer_model == "gpt-6.1-sol"
+    assert args.proposer_model == "gpt-6.2-sol"
+    assert args.reviewer_model == "gpt-6.2-sol"
 
 
 def test_cli_supports_explicit_codex_subscription_transport():

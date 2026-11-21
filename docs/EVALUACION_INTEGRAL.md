@@ -95,7 +95,7 @@ Para blind20 el proceso de inferencia debe recibir exclusivamente los ZIP públi
   --workers 2
 ```
 
-Los valores por defecto son proponente `gpt-6.1-sol`, crítico `gpt-6-astra`, 16.384 tokens máximos, cinco llamadas de revisión, dos reparaciones de validación, dos workers y 300 segundos por caso. Modelos y presupuestos son configurables dentro de los límites del backend. La clave se carga desde `.env` mediante la configuración del servidor: no existe argumento CLI para ella y no se escribe en trazas ni manifiestos. Las trazas guardan respuestas estructuradas de herramientas y errores acotados, no prompts, cuerpos HTTP ni razonamiento oculto.
+Los valores por defecto son proponente `gpt-6.2-sol`, crítico `gpt-6.2-sol`, 16.384 tokens máximos, cinco llamadas de revisión, dos reparaciones de validación, dos workers y 300 segundos por caso. Modelos y presupuestos son configurables dentro de los límites del backend. La clave se carga desde `.env` mediante la configuración del servidor: no existe argumento CLI para ella y no se escribe en trazas ni manifiestos. Las trazas guardan respuestas estructuradas de herramientas y errores acotados, no prompts, cuerpos HTTP ni razonamiento oculto.
 
 En modo estricto cada ZIP debe contener exactamente `input.dxf` y `case.json`. Nombres, ID opaco, metadatos, tamaños declarados/comprimidos, ratio de compresión y SHA-256 se validan antes de descomprimir el DXF; no se extraen rutas ni se ejecuta contenido del bundle. Configuración, fuentes, PNG, código del runner/backend y dependencias declaradas quedan enlazados por SHA-256. El log y los timestamps locales documentan el orden operativo, pero no son una prueba criptográfica de cronología. Las pruebas offline no hacen llamadas a proveedores.
 

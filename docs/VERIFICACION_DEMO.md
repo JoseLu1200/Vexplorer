@@ -17,7 +17,7 @@ Servidor y frontend arrancaron con:
 Arranque live comprobado con una clave local preexistente, sin imprimirla:
 
 ```powershell
-$env:OPENAI_MODEL="gpt-6.1-sol"
+$env:OPENAI_MODEL="gpt-6.2-sol"
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8765 --env-file .env
 ```
 

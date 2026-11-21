@@ -41,6 +41,22 @@ La biblioteca puede conservar descriptores v1/v2/v3. La interfaz de mesa filtra 
 .\.venv\Scripts\python.exe -c "from pathlib import Path; from dotenv import load_dotenv; load_dotenv(); import uvicorn; from backend.app.main import create_app; uvicorn.run(create_app(data_dir=Path('.runtime/demo-parts')),host='127.0.0.1',port=8765)"
 ```
 
+## Lectura de láminas mecánicas en PDF
+
+Para usar la suscripción local de Codex en el flujo completo (proponente, revisión, montaje y reconstrucción 3D), arranca el servidor con estas variables de PowerShell:
+
+```powershell
+$env:VEXPLORER_ENV = "local"
+$env:VEXPLORER_LLM_PROVIDER = "codex-subscription"
+$env:OPENAI_MODEL = "gpt-6.2-sol"
+$env:VEXPLORER_GENERAL_REVIEW_MODEL = "gpt-6.2-astra"
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8766
+```
+
+En el visor local, carga el PDF, selecciona una página y pulsa **Leer lámina mecánica con Codex**. La lectura identifica el tipo de lámina, los elementos visibles, las anotaciones legibles y las limitaciones de la imagen. Puede usarse con planos de piezas, conjuntos, fichas y esquemas de implantación. La escala puede quedar vacía.
+
+El backend abre una consulta visual por página con la sesión de ChatGPT del CLI de Codex. Comprueba la sesión con `codex login status`. Esta función usa `OPENAI_MODEL` (por defecto `gpt-6.2-sol`) y funciona sin clave de API.
+
 ## Guion de mueble general e histórico
 
 1. Cargar DXF, DWG o PDF y elegir **Mueble general**. DWG necesita LibreDWG u ODA configurado; en PDF seleccionar una página y confirmar su escala cuando se conozca. Sin escala, las dimensiones métricas permanecen desconocidas. Una página raster puede aportar evidencia visual al agente, pero sus píxeles no se convierten en cotas.
@@ -89,9 +105,9 @@ La entrada no contiene una BOM ni nombres de piezas. La referencia propia está 
 Para live, configurar `OPENAI_API_KEY` en un `.env` local ignorado por Git. [`.env.example`](.env.example) muestra los nombres, sin credenciales. Con la clave ya configurada:
 
 ```powershell
-$env:OPENAI_MODEL="gpt-6.1-sol"
+$env:OPENAI_MODEL="gpt-6.2-sol"
 $env:OPENAI_MAX_OUTPUT_TOKENS="16384"
-$env:VEXPLORER_GENERAL_REVIEW_MODEL="gpt-6-astra"
+$env:VEXPLORER_GENERAL_REVIEW_MODEL="gpt-6.2-astra"
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8765 --env-file .env
 ```
 
