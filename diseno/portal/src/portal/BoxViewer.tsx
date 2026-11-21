@@ -23,7 +23,7 @@ const NO_COLORS: Record<string, string> = {};
  * Visor 3D de cajas sobre el bloque cobalto: trazo claro, la pieza elegida en tablero y lo estimado en discontinuo.
  * El puntero sobre una caja ilumina su pieza; el clic la selecciona.
  */
-export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, front = 1, overhead = false, glbUrl = null, solid = false, colors = NO_COLORS, exploded = false, shiftX = 0, visibles = null }: {
+export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, front = 1, overhead = false, glbUrl = null, glbScale = 1000, solid = false, colors = NO_COLORS, exploded = false, shiftX = 0, visibles = null }: {
   boxes: BoxItem[]; selected: string | null; hover: string | null; onPick: (pieza: string | null) => void; onHover: (pieza: string | null) => void; resetTick: number;
   /** Lado desde el que mira la cámara en z: 1 para +z, -1 cuando el frente del mueble está en z = 0 (vistas montadas). */
   front?: 1 | -1;
@@ -34,6 +34,8 @@ export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, 
    * las cajas con la misma selección por nombre de nodo; si no carga, se quedan las cajas, que son la misma geometría.
    */
   glbUrl?: string | null;
+  /** Conversión de unidades del GLB a las coordenadas de la escena. Los GLB métricos usan 1000; una maqueta relativa usa 1. */
+  glbScale?: number;
   /** Sólido con caras rellenas, luz ambiente y direccional y aristas finas (visor de Construcción 3D). */
   solid?: boolean;
   /** Color de cada pieza en modo sólido (p. ej. por confianza). */
@@ -77,19 +79,23 @@ export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, 
     const size = bounds.getSize(new THREE.Vector3());
     const radius = Math.max(size.x, size.y, size.z) || 1000;
     const controls = new OrbitControls(camera, renderer.domElement);
-    reset.current = () => {
+    const fitFrame = (frameBounds: THREE.Box3) => {
+      const frameCenter = frameBounds.getCenter(new THREE.Vector3());
+      const frameSize = frameBounds.getSize(new THREE.Vector3());
+      const frameRadius = Math.max(frameSize.x, frameSize.y, frameSize.z) || 1000;
       if (overhead) {
         // Distancia para que la fila entera quepa a lo ancho, mirando desde unos 50° de altura.
         const aspect = el.clientWidth / Math.max(el.clientHeight, 1);
-        const d = Math.max(size.x * 1.1, size.z * 1.6) / (2 * Math.tan((15 * Math.PI) / 180) * Math.max(aspect, 0.5));
-        camera.position.set(center.x, center.y + d * 0.75, center.z + front * d * 0.66);
+        const d = Math.max(frameSize.x * 1.1, frameSize.z * 1.6) / (2 * Math.tan((15 * Math.PI) / 180) * Math.max(aspect, 0.5));
+        camera.position.set(frameCenter.x, frameCenter.y + d * 0.75, frameCenter.z + front * d * 0.66);
       }
       // Sólido: el encuadre del visor de Construcción 3D, en diagonal y más lejos.
-      else if (solid) camera.position.set(center.x + radius * 1.5, center.y + radius * 1.1, center.z + front * radius * 2.1);
-      else camera.position.set(center.x + radius * 0.9, center.y + radius * 0.8, center.z + front * radius * 1.9);
-      controls.target.copy(center);
+      else if (solid) camera.position.set(frameCenter.x + frameRadius * 1.5, frameCenter.y + frameRadius * 1.1, frameCenter.z + front * frameRadius * 2.1);
+      else camera.position.set(frameCenter.x + frameRadius * 0.9, frameCenter.y + frameRadius * 0.8, frameCenter.z + front * frameRadius * 1.9);
+      controls.target.copy(frameCenter);
       controls.update();
     };
+    reset.current = () => fitFrame(bounds);
     reset.current();
     controls.enableDamping = true;
     if (solid) {
@@ -124,7 +130,7 @@ export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, 
       new GLTFLoader().load(glbUrl, (gltf) => {
         if (disposed) return;
         const model = gltf.scene;
-        model.scale.setScalar(1000); // metros del GLB a los mm de la escena
+        model.scale.setScalar(glbScale);
         model.updateMatrixWorld(true);
         const loaded: typeof meshes.current = [];
         model.traverse((node) => {
@@ -145,6 +151,11 @@ export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, 
         meshes.current.forEach(({ mesh, edges }) => { mesh.visible = false; edges.visible = false; });
         meshes.current = loaded;
         three.add(model);
+        const modelBounds = new THREE.Box3().setFromObject(model);
+        if (!modelBounds.isEmpty()) {
+          reset.current = () => fitFrame(modelBounds);
+          reset.current();
+        }
         setGlbTick((value) => value + 1);
       }, undefined, () => { /* sin GLB: se quedan las cajas */ });
     }
@@ -198,7 +209,7 @@ export function BoxViewer({ boxes, selected, hover, onPick, onHover, resetTick, 
       canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerleave", onLeave);
       renderer.dispose(); labels.current.forEach((item) => item.el.remove()); labels.current = []; el.removeChild(canvas);
     };
-  }, [boxes, bounds, theme, front, overhead, glbUrl, solid, colors, shiftX]);
+  }, [boxes, bounds, theme, front, overhead, glbUrl, glbScale, solid, colors, shiftX]);
 
   // Despiece: cada pieza se aparta del centro del conjunto en la dirección de su propio centro, con transición suave.
   useEffect(() => {

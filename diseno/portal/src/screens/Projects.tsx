@@ -118,7 +118,7 @@ export function ProjectsScreen({ folderId }: { folderId: string | null }) {
               id="dxf-files"
               type="file"
               multiple
-              accept=".dxf,application/dxf,image/vnd.dxf,.png,image/png"
+              accept=".dxf,application/dxf,image/vnd.dxf,.png,image/png,.pdf,application/pdf"
               className="sr-only"
               tabIndex={-1}
               onChange={(event) => {

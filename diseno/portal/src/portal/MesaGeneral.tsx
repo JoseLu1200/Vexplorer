@@ -294,7 +294,7 @@ export function MesaGeneral({ plan, mesa: mesaBase, screen, onReload }: { plan: 
           {view === "esquema" && (
             <section className="absolute inset-x-0 top-0 bg-block" style={{ bottom: wide ? 0 : insetBottom }} aria-label={COPY.portal.viewTitles.esquema}>
               {boxes.length > 0
-                ? <BoxViewer key={mesa.id} glbUrl={escena.glbUrl} solid={solido} colors={coloresConfianza} exploded={pasoActual?.id === "despiece"} visibles={visibles} shiftX={proceso && wide ? 170 : 0} boxes={boxes} selected={selectedId} hover={hoverId} onPick={select} onHover={setHoverId} resetTick={resetTick} front={mesa.via === "general" || mesa.via === "reconstruccion" ? 1 : -1} overhead={escena.disposicion === "piezas_separadas"} />
+                ? <BoxViewer key={mesa.id} glbUrl={escena.glbUrl} glbScale={mesa.reconstruccion?.unidad === "relative" ? 1 : 1000} solid={solido} colors={coloresConfianza} exploded={pasoActual?.id === "despiece"} visibles={visibles} shiftX={proceso && wide ? 170 : 0} boxes={boxes} selected={selectedId} hover={hoverId} onPick={select} onHover={setHoverId} resetTick={resetTick} front={mesa.via === "general" || mesa.via === "reconstruccion" ? 1 : -1} overhead={escena.disposicion === "piezas_separadas"} />
                 : <p className="absolute inset-0 flex items-center justify-center px-s4 text-md font-semibold text-on-block">{COPY.portal.general.noScene}</p>}
               <div className="pointer-events-none absolute bottom-s3 left-s3 flex flex-col items-start gap-s1">
                 {solido && boxes.length > 0 && (

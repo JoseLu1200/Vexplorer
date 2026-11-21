@@ -608,7 +608,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     addFiles: (files, folderId, modeOverride) => {
       const esPng = (file: File) => /\.png$/i.test(file.name);
-      if ((uploadKind === "general" || uploadKind === "mesa") && !api.isMock && !modeOverride && !files.some(esPng)) return addGeneral(files, folderId, uploadKind);
+      if ((uploadKind === "general" || uploadKind === "mesa") && !api.isMock && !modeOverride && !files.some(file => esPng(file) || /\.pdf$/i.test(file.name))) return addGeneral(files, folderId, uploadKind);
       const runMode = modeOverride ?? mode;
       const now = new Date().toISOString();
       const created: PlanRecord[] = files.map((file) => ({
@@ -620,6 +620,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       created.forEach((plan, index) => {
         const file = files[index];
         db.current?.putFile(plan.id, file);
+        if (/\.pdf$/i.test(file.name) && !api.isMock) {
+          (async () => {
+            const original = await api.uploadDocument(file);
+            const manifest = await fetch("./local/planos-pdf/documentos.json").then(r => r.json());
+            const pages: {asset:string;name:string;page:number;run:string|null}[] = manifest[original.sha256] ?? [];
+            if (!pages.length) throw new Error("PDF cargado. Este documento todavía no tiene resultados guardados por página.");
+            const entries = pages.map((page, i): PlanRecord => ({
+              ...plan, id: i ? newId("plan") : plan.id, name: page.name, asset: page.asset, source: "caso",
+              documentId: original.document_id, runId: page.run, inputKind: "general_furniture", status: "needs_review"
+            }));
+            update(prev => ({...prev, plans: [...prev.plans.filter(p => p.id !== plan.id), ...entries]}));
+            setUploads(list => list.filter(id => id !== plan.id));
+            toast(`PDF cargado. Se han abierto los resultados guardados de ${new Set(pages.map(p => p.page)).size} páginas.`);
+          })().catch((e: Error) => patchPlan(plan.id,{status:"error",error:{code:"pdf_result_unavailable",message:e.message}}));
+          return;
+        }
         // Un DXF que coincide por SHA-256 con un mueble general guardado va a su resultado guardado, sea cual sea el tipo elegido.
         sha256Hex(file).catch(() => "").then((sha) => {
           const reconstruccion = RECONSTRUCCIONES_PNG[sha];

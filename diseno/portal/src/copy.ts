@@ -23,7 +23,7 @@ export const COPY = {
     sortDate: "Fecha",
     sortStatus: "Estado",
     sortName: "Nombre",
-    upload: "Subir DXF",
+    upload: "Subir plano",
     uploadShort: "Subir",
     mode: "Modo",
     modeShort: { geometry_only: "Solo medidas", live: "Con asistente IA" } as Record<string, string>,

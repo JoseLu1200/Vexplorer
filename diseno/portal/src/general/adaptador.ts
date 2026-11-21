@@ -738,6 +738,12 @@ function mesaDeTrabajo(e: EntradaReconstruccion, t: TrabajoReconstruccion): Mesa
   const piezas = componentes.map((c) => {
     const [largo, ancho, grueso] = [...c.size_mm].sort((a, b) => b - a);
     const pieza = piezaVacia(c.id, c.label, c.id, cantidad(1, "hypothesis"), medida(largo, "hypothesis"), medida(ancho, "hypothesis"), medida(grueso, "hypothesis"));
+    if (t.unit === "relative") {
+      pieza.largo = medida(null, "unknown");
+      pieza.ancho = medida(null, "unknown");
+      pieza.grueso = medida(null, "unknown");
+      pieza.notas.push("Dimensiones relativas de la maqueta: " + c.size_mm.join(" × ") + ". Escala métrica desconocida.");
+    }
     pieza.notas.push(...c.assumptions);
     pieza.referencias = [...c.source_refs];
     const marcada = (t.checks?.floating_ids ?? []).includes(c.id) || (t.checks?.overlaps ?? []).some((par) => Array.isArray(par) && par.includes(c.id));

@@ -8,6 +8,7 @@ import type { DrawingExtraction, Point2D } from "../api/types";
 import { abrirRun, cargarCaso, cargarDatosCaso, conNombresCortos, runDeCaso, type ArchivoVista, type CasoId, type EstadoMedida, type MesaTrabajo, type PlanoVista, type Punto } from "../general";
 import { saveFile } from "../workspace/store";
 import { cargarRaro, PREFIJO_RARO } from "../casos/raros";
+import { mesaDeCaso, type CasoReconDatos } from "../casos";
 import { COPY } from "../copy";
 import type { DataClass } from "../lib/domain";
 import type { PlanRecord } from "../workspace/types";
@@ -87,6 +88,18 @@ export function olvidarMesa(planId: string) { cache.delete(planId); }
 export function cargarMesa(plan: PlanRecord): Promise<MesaTrabajo> {
   const hit = cache.get(plan.id);
   if (hit) return hit;
+  if (plan.asset?.startsWith("pdf:")) {
+    const key = encodeURIComponent(plan.asset.slice(4));
+    const base = "./local/planos-pdf/" + key + "/";
+    const task = fetch(base + "resultado.json").then(async response => {
+      if (!response.ok) throw new Error("Resultado PDF no disponible");
+      const data: CasoReconDatos = await response.json();
+      return mesaDeCaso(data, {reconUrl: (_job, filename) => base + filename});
+    });
+    cache.set(plan.id, task);
+    task.catch(() => cache.delete(plan.id));
+    return task;
+  }
   const casoId = plan.asset as CasoId | undefined;
   const guardado = !api.isMock && casoId ? runDeCaso(casoId) : undefined;
   const task = plan.asset?.startsWith(PREFIJO_RARO)
